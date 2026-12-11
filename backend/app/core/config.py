@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     POSTGRES_PORT: int
     POSTGRES_DB: str
 
-    SECRET_KEY: str
+    SECRET_KEY: str = "01VQDO-AS2awy6dnszCwJhNHE-GNw6j_ZbpM_l6FgB4"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
 
