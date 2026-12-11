@@ -60,6 +60,8 @@ class SurveyQuestion(Base):
     # Для radio/checkbox храним варианты ответов в JSON: ["Вариант 1", "Вариант 2"]
     options_json: Mapped[list | None] = mapped_column(JSONB, nullable=True)
 
+    category: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
     # Связи
     survey = relationship("Survey", back_populates="questions")
     answers = relationship("SurveyAnswer", back_populates="question", cascade="all, delete-orphan")

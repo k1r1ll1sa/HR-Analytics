@@ -23,6 +23,7 @@ class SurveyQuestionCreate(BaseModel):
     question_type: QuestionType = QuestionType.slider
     order_index: Optional[int] = None
     is_required: bool = True
+    category: Optional[str] = Field(default=None, max_length=100)
     options_json: Optional[list] = None
 
 
