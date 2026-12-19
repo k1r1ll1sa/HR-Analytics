@@ -6,26 +6,64 @@ import {
   getProfile,
   type StoredProfile,
 } from '../api/auth'
-import { deleteSurvey, SurveyApiError } from '../api/surveys'
+import {
+  deleteSurvey,
+  listSurveys,
+  SurveyApiError,
+  type SurveyDto,
+} from '../api/surveys'
 import { roleLabels } from '../dashboard/dashboardUtils'
 import { SurveyShell } from './SurveyShell'
-import {
-  loadSurveys,
-  removeSurvey,
-  type SurveyListItem,
-} from './surveyStorage'
 import { categoryLabel, formatSurveyDate } from './surveyUtils'
 
 export default function SurveysPage() {
   const [profile] = useState<StoredProfile | null>(getProfile)
   const companyId = profile?.companyId ?? null
-  const [surveys, setSurveys] = useState(() => loadSurveys(companyId))
+  const [surveys, setSurveys] = useState<SurveyDto[]>([])
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     document.title = 'Опросники — HR Analytics'
   }, [])
+
+  useEffect(() => {
+    if (!companyId) {
+      setIsLoading(false)
+      setError('Не удалось определить компанию')
+      return
+    }
+
+    let cancelled = false
+    setIsLoading(true)
+
+    listSurveys(companyId)
+      .then((items) => {
+        if (!cancelled) {
+          setSurveys(items)
+          setError('')
+        }
+      })
+      .catch((caught) => {
+        if (!cancelled) {
+          setError(
+            caught instanceof SurveyApiError
+              ? caught.message
+              : 'Не удалось загрузить опросники',
+          )
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [companyId])
 
   const handleLogout = () => {
     clearAuthToken()
@@ -45,7 +83,7 @@ export default function SurveysPage() {
     window.location.href = `/surveys/${surveyId}`
   }
 
-  const handleDelete = async (survey: SurveyListItem) => {
+  const handleDelete = async (survey: SurveyDto) => {
     if (!companyId) {
       setError('Не удалось определить компанию')
       return
@@ -62,7 +100,7 @@ export default function SurveysPage() {
 
     try {
       await deleteSurvey(companyId, survey.id)
-      setSurveys(removeSurvey(companyId, survey.id))
+      setSurveys((current) => current.filter((item) => item.id !== survey.id))
     } catch (caught) {
       setError(
         caught instanceof SurveyApiError
@@ -113,8 +151,9 @@ export default function SurveysPage() {
       </form>
 
       {error && <p className="survey-error">{error}</p>}
+      {isLoading ? <p className="survey-hint">Загрузка опросников…</p> : null}
 
-      {surveys.length === 0 ? (
+      {!isLoading && surveys.length === 0 ? (
         <div className="survey-empty">
           <div className="survey-empty-icon" aria-hidden="true">
             <ClipboardList size={24} />
@@ -146,10 +185,10 @@ export default function SurveysPage() {
               <div className="survey-card-meta">
                 <span className="survey-chip">{categoryLabel(survey.category)}</span>
                 <span className="survey-chip">
-                  {survey.questionCount}{' '}
-                  {survey.questionCount === 1
+                  {survey.questions.length}{' '}
+                  {survey.questions.length === 1
                     ? 'вопрос'
-                    : survey.questionCount < 5
+                    : survey.questions.length < 5
                       ? 'вопроса'
                       : 'вопросов'}
                 </span>
@@ -161,6 +200,12 @@ export default function SurveysPage() {
                   href={`/surveys/${survey.id}`}
                 >
                   Открыть
+                </a>
+                <a
+                  className="dashboard-btn dashboard-btn--ghost"
+                  href={`/dashboard?tab=surveys&survey=${survey.id}`}
+                >
+                  Назначить
                 </a>
                 <button
                   className="dashboard-btn dashboard-btn--ghost"

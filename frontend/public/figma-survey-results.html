@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1440" />
+    <title>Результаты — HR Analytics</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 1440px;
+        min-width: 1440px;
+        background: #f6f7fa;
+      }
+
+      body {
+        color: #151827;
+        font-family: Manrope, 'Segoe UI', sans-serif;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .dashboard {
+        --dash-text: #151827;
+        --dash-muted: #687083;
+        --dash-primary: #3454d1;
+        --dash-primary-soft: #eef2ff;
+        --dash-border: #e4e7ef;
+        --dash-surface: #f6f7fa;
+        --dash-success: #299775;
+        min-height: 100vh;
+        background: var(--dash-surface);
+      }
+
+      .dashboard-header {
+        border-bottom: 1px solid var(--dash-border);
+        background: #fff;
+      }
+
+      .dashboard-header-inner {
+        width: 1180px;
+        height: 64px;
+        margin-inline: auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .dashboard-logo {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+      }
+
+      .dashboard-logo-icon {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        border-radius: 8px;
+        color: #fff;
+        background: var(--dash-primary);
+      }
+
+      .dashboard-header-meta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .dashboard-user {
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .dashboard-company {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--dash-muted);
+      }
+
+      .dashboard-role {
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--dash-primary);
+        background: var(--dash-primary-soft);
+      }
+
+      .dashboard-exit {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 12px;
+        border: 1px solid var(--dash-border);
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--dash-muted);
+        background: #fff;
+      }
+
+      .dashboard-layout {
+        width: 1180px;
+        margin-inline: auto;
+        padding: 28px 0 64px;
+        display: grid;
+        grid-template-columns: 220px minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+      }
+
+      .dashboard-intro {
+        grid-column: 1 / -1;
+      }
+
+      .dashboard-intro h1 {
+        margin: 0 0 6px;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.5px;
+      }
+
+      .dashboard-intro p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--dash-muted);
+        line-height: 1.5;
+      }
+
+      .dashboard-nav {
+        padding: 12px;
+        border: 1px solid var(--dash-border);
+        border-radius: 12px;
+        background: #fff;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .dashboard-nav a {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--dash-muted);
+      }
+
+      .dashboard-nav a.is-active {
+        color: var(--dash-primary);
+        font-weight: 600;
+        background: var(--dash-primary-soft);
+      }
+
+      .dashboard-panel {
+        min-width: 0;
+        padding: 22px 24px;
+        border: 1px solid var(--dash-border);
+        border-radius: 12px;
+        background: #fff;
+      }
+
+      .survey-result-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 18px;
+      }
+
+      .survey-result-kicker {
+        margin: 0 0 4px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--dash-muted);
+      }
+
+      .survey-result-head h2 {
+        margin: 0 0 4px;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.4px;
+      }
+
+      .survey-result-period {
+        margin: 0;
+        font-size: 13px;
+        color: var(--dash-muted);
+      }
+
+      .dashboard-badge {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .dashboard-badge--ok {
+        color: var(--dash-success);
+        background: #e8f6f1;
+      }
+
+      .survey-result-metrics {
+        display: grid;
+        grid-template-columns: 1.4fr repeat(3, 1fr);
+        gap: 12px;
+        margin-bottom: 22px;
+      }
+
+      .survey-result-metric {
+        padding: 16px 18px;
+        border: 1px solid var(--dash-border);
+        border-radius: 12px;
+        background: var(--dash-surface);
+      }
+
+      .survey-result-metric--main {
+        color: var(--dash-primary);
+        background: var(--dash-primary-soft);
+        border-color: #c5d0f5;
+      }
+
+      .survey-result-metric span {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 12px;
+        color: var(--dash-muted);
+      }
+
+      .survey-result-metric--main span {
+        color: var(--dash-primary);
+      }
+
+      .survey-result-metric strong {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.6px;
+        line-height: 1;
+      }
+
+      .survey-result-metric small {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--dash-muted);
+      }
+
+      .survey-result-grid {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 24px;
+      }
+
+      .survey-result-grid h3 {
+        margin: 0 0 14px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .survey-result-bars,
+      .survey-result-depts {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 12px;
+      }
+
+      .survey-result-bar-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 6px;
+        font-size: 13px;
+      }
+
+      .survey-result-bar-meta b {
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .survey-result-bar {
+        height: 8px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #eceff5;
+      }
+
+      .survey-result-bar span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--dash-primary);
+      }
+
+      .survey-result-depts li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        border: 1px solid var(--dash-border);
+        border-radius: 10px;
+      }
+
+      .survey-result-depts span {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .survey-result-depts small {
+        display: block;
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--dash-muted);
+      }
+
+      .survey-result-depts b {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="dashboard">
+      <header class="dashboard-header">
+        <div class="dashboard-header-inner">
+          <span class="dashboard-logo">
+            <span class="dashboard-logo-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 3v18h18" />
+                <path d="m19 9-5 5-4-4-3 3" />
+              </svg>
+            </span>
+            HR Analytics
+          </span>
+          <div class="dashboard-header-meta">
+            <span class="dashboard-user">Анна Власова</span>
+            <span class="dashboard-company">Северная верфь</span>
+            <span class="dashboard-role">Владелец</span>
+            <span class="dashboard-exit">Выйти</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="dashboard-layout">
+        <div class="dashboard-intro">
+          <h1>Результаты</h1>
+          <p>Общий итог прохождения последнего опросника по компании.</p>
+        </div>
+
+        <nav class="dashboard-nav">
+          <a href="#">Структура</a>
+          <a href="#">Обучение</a>
+          <a href="#">Назначения</a>
+          <a href="#">Опросники</a>
+          <a class="is-active" href="#">Результаты</a>
+        </nav>
+
+        <section class="dashboard-panel">
+          <div class="survey-result-head">
+            <div>
+              <p class="survey-result-kicker">Последний опросник</p>
+              <h2>Оценка лидерства 360°</h2>
+              <p class="survey-result-period">1–12 декабря 2026</p>
+            </div>
+            <span class="dashboard-badge dashboard-badge--ok">Завершён</span>
+          </div>
+
+          <div class="survey-result-metrics">
+            <div class="survey-result-metric survey-result-metric--main">
+              <span>Средний балл</span>
+              <strong>4.2<small> / 5</small></strong>
+            </div>
+            <div class="survey-result-metric">
+              <span>Прошли опрос</span>
+              <strong>87%</strong>
+            </div>
+            <div class="survey-result-metric">
+              <span>Ответов</span>
+              <strong>42<small> / 48</small></strong>
+            </div>
+            <div class="survey-result-metric">
+              <span>Не прошли</span>
+              <strong>6</strong>
+            </div>
+          </div>
+
+          <div class="survey-result-grid">
+            <div>
+              <h3>Компетенции</h3>
+              <ul class="survey-result-bars">
+                <li>
+                  <div class="survey-result-bar-meta">
+                    <span>Коммуникация</span>
+                    <b>4.6</b>
+                  </div>
+                  <div class="survey-result-bar"><span style="width: 92%"></span></div>
+                </li>
+                <li>
+                  <div class="survey-result-bar-meta">
+                    <span>Лидерство</span>
+                    <b>4.1</b>
+                  </div>
+                  <div class="survey-result-bar"><span style="width: 82%"></span></div>
+                </li>
+                <li>
+                  <div class="survey-result-bar-meta">
+                    <span>Работа в команде</span>
+                    <b>4.4</b>
+                  </div>
+                  <div class="survey-result-bar"><span style="width: 88%"></span></div>
+                </li>
+                <li>
+                  <div class="survey-result-bar-meta">
+                    <span>Принятие решений</span>
+                    <b>3.9</b>
+                  </div>
+                  <div class="survey-result-bar"><span style="width: 78%"></span></div>
+                </li>
+                <li>
+                  <div class="survey-result-bar-meta">
+                    <span>Развитие коллег</span>
+                    <b>4.0</b>
+                  </div>
+                  <div class="survey-result-bar"><span style="width: 80%"></span></div>
+                </li>
+              </ul>
+            </div>
+            <div>
+              <h3>По отделам</h3>
+              <ul class="survey-result-depts">
+                <li>
+                  <div>
+                    <span>Разработка</span>
+                    <small>92% ответили</small>
+                  </div>
+                  <b>4.4</b>
+                </li>
+                <li>
+                  <div>
+                    <span>HR и кадры</span>
+                    <small>88% ответили</small>
+                  </div>
+                  <b>4.3</b>
+                </li>
+                <li>
+                  <div>
+                    <span>Продажи</span>
+                    <small>81% ответили</small>
+                  </div>
+                  <b>4.0</b>
+                </li>
+                <li>
+                  <div>
+                    <span>Маркетинг</span>
+                    <small>86% ответили</small>
+                  </div>
+                  <b>4.1</b>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

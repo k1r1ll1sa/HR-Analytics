@@ -39,4 +39,4 @@ class DepartmentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class DepartmentWithChildren(DepartmentResponse):
-    children: List["DepartmentWithChildren"] = []
+    children: list["DepartmentWithChildren"] = []

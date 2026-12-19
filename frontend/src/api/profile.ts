@@ -22,6 +22,7 @@ export class ProfileApiError extends Error {
 
 export interface UserProfile {
   userId: string
+  employeeId: string
   email: string
   fullName: string
   phone: string
@@ -50,6 +51,7 @@ export interface ProfileUpdatePayload {
 
 interface ProfileResponseDto {
   id: string
+  employee_id?: string | null
   email: string
   full_name?: string | null
   phone?: string | null
@@ -81,6 +83,7 @@ function text(value: unknown) {
 export function mapProfile(dto: ProfileResponseDto): UserProfile {
   return {
     userId: text(dto.id),
+    employeeId: text(dto.employee_id),
     email: text(dto.email),
     fullName: text(dto.full_name),
     phone: text(dto.phone),
@@ -108,6 +111,7 @@ export function toStoredProfile(
 ): StoredProfile {
   return {
     userId: profile.userId,
+    employeeId: profile.employeeId || previous?.employeeId,
     email: profile.email,
     fullName: profile.fullName,
     role: profile.role,

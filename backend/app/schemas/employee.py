@@ -1,4 +1,5 @@
 import uuid
+from typing import Optional
 from pydantic import BaseModel, field_validator
 
 class RoleUpdateRequest(BaseModel):
@@ -18,3 +19,11 @@ class DepartmentAssignmentRequest(BaseModel):
 class EmployeeActionResponse(BaseModel):
     message: str
     success: bool = True
+
+
+class EmployeeListItem(BaseModel):
+    employee_id: uuid.UUID
+    full_name: Optional[str] = None
+    email: str
+    department_ids: list[uuid.UUID] = []
+    department_names: list[str] = []

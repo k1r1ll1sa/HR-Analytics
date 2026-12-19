@@ -1,7 +1,7 @@
 import type { DepartmentDto } from '../api/departments'
 import type { DepartmentRow } from './dashboardStorage'
 
-export type Tab = 'structure' | 'courses'
+export type Tab = 'structure' | 'courses' | 'surveys'
 export type StructureView = 'chart' | 'table'
 
 export const roleLabels: Record<string, string> = {

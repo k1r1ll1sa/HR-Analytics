@@ -33,6 +33,8 @@ class SurveyFillService: # Просмотр назначение респонд�
             .options(
                 selectinload(SurveyAssignment.session)
                 .selectinload(SurveySession.survey)
+                .selectinload(Survey.questions),
+                selectinload(SurveyAssignment.target).selectinload(Employee.user),
             )
             .join(SurveySession, SurveyAssignment.session_id == SurveySession.id)
             .join(Survey, SurveySession.survey_id == Survey.id)
@@ -58,6 +60,14 @@ class SurveyFillService: # Просмотр назначение респонд�
                 "session_title": session.title,
                 "session_status": session.status,
                 "survey_title": survey.title,
+                "target_name": (
+                    a.target.user.full_name
+                    if a.target and a.target.user and a.target.user.full_name
+                    else (a.target.user.email if a.target and a.target.user else None)
+                ),
+                "question_count": len(survey.questions or []),
+                "start_date": session.start_date,
+                "end_date": session.end_date,
                 "completed_at": a.completed_at,
             })
         return items
@@ -68,7 +78,8 @@ class SurveyFillService: # Просмотр назначение респонд�
         stmt = (
             select(SurveyAssignment)
             .options(
-                selectinload(SurveyAssignment.session).selectinload(SurveySession.survey)
+                selectinload(SurveyAssignment.session).selectinload(SurveySession.survey),
+                selectinload(SurveyAssignment.target).selectinload(Employee.user),
             )
             .where(SurveyAssignment.id == assignment_id)
         )
@@ -143,6 +154,15 @@ class SurveyFillService: # Просмотр назначение респонд�
             "survey_description": survey.description,
             "session_title": session.title,
             "target_id": assignment.target_id,
+            "target_name": (
+                assignment.target.user.full_name
+                if assignment.target and assignment.target.user and assignment.target.user.full_name
+                else (
+                    assignment.target.user.email
+                    if assignment.target and assignment.target.user
+                    else None
+                )
+            ),
             "status": assignment.status,
             "questions": result_questions,
         }

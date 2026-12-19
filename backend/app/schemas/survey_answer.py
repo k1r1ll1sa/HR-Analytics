@@ -30,6 +30,10 @@ class AssignmentResponse(BaseModel):
     session_title: str
     session_status: SessionStatus
     survey_title: str
+    target_name: Optional[str] = None
+    question_count: int = 0
+    start_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None
     completed_at: Optional[datetime] = None
 
     class Config:
@@ -59,6 +63,7 @@ class SurveyToFillResponse(BaseModel):
     survey_description: Optional[str] = None
     session_title: str
     target_id: uuid.UUID
+    target_name: Optional[str] = None
     status: str
     questions: List[QuestionForAnswer]
 

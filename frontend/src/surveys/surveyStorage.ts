@@ -1,4 +1,8 @@
-import type { SurveyDto } from '../api/surveys'
+import type {
+  SurveyAssignmentDto,
+  SurveyDto,
+  SurveySessionDto,
+} from '../api/surveys'
 
 export interface SurveyListItem {
   id: string
@@ -254,4 +258,98 @@ export function markSurveySubmitted(
     submissionsKeyFor(companyId, userId),
     JSON.stringify(current),
   )
+}
+
+export interface LaunchAssignment extends SurveyAssignmentDto {
+  survey_id: string
+  survey_title: string
+  session_title: string
+  session_status: SurveySessionDto['status']
+  end_date: string | null
+}
+
+function sessionsKey(companyId: string, surveyId: string) {
+  return `hr_survey_sessions:${companyId}:${surveyId}`
+}
+
+function assignmentsKey(companyId: string) {
+  return `hr_survey_assignments:${companyId}`
+}
+
+function employeesKey(companyId: string) {
+  return `hr_survey_employees:${companyId}`
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  const raw = localStorage.getItem(key)
+
+  if (!raw) {
+    return fallback
+  }
+
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+export function loadLaunchSessions(companyId: string, surveyId: string) {
+  return readJson<SurveySessionDto[]>(sessionsKey(companyId, surveyId), [])
+}
+
+export function loadCompanyLaunchSessions(companyId: string) {
+  const prefix = `hr_survey_sessions:${companyId}:`
+  const sessions: SurveySessionDto[] = []
+
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index)
+
+    if (!key || !key.startsWith(prefix)) {
+      continue
+    }
+
+    sessions.push(...readJson<SurveySessionDto[]>(key, []))
+  }
+
+  return sessions.sort((left, right) => {
+    const leftTime = new Date(left.created_at ?? 0).getTime()
+    const rightTime = new Date(right.created_at ?? 0).getTime()
+    return rightTime - leftTime
+  })
+}
+
+export function saveLaunchSessions(
+  companyId: string,
+  surveyId: string,
+  sessions: SurveySessionDto[],
+) {
+  localStorage.setItem(
+    sessionsKey(companyId, surveyId),
+    JSON.stringify(sessions),
+  )
+}
+
+export function loadLaunchAssignments(companyId: string) {
+  return readJson<LaunchAssignment[]>(assignmentsKey(companyId), [])
+}
+
+export function saveLaunchAssignments(
+  companyId: string,
+  assignments: LaunchAssignment[],
+) {
+  localStorage.setItem(assignmentsKey(companyId), JSON.stringify(assignments))
+}
+
+export interface LocalEmployee {
+  employee_id: string
+  full_name: string
+}
+
+export function loadLocalEmployees(companyId: string) {
+  return readJson<LocalEmployee[]>(employeesKey(companyId), [])
+}
+
+export function saveLocalEmployees(companyId: string, employees: LocalEmployee[]) {
+  localStorage.setItem(employeesKey(companyId), JSON.stringify(employees))
 }

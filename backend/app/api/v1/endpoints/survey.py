@@ -9,7 +9,7 @@ from app.models.user import User
 from app.models.company import Company
 from app.schemas.survey import (
     SurveyCreate, SurveyUpdate, SurveyResponse,
-    SurveySessionCreate, SurveySessionResponse,
+    SurveySessionCreate, SurveySessionUpdate, SurveySessionResponse,
     SurveyAssignmentCreate, SurveyAssignmentResponse
 )
 from app.services.survey import SurveyService
@@ -17,6 +17,15 @@ from app.services.survey import SurveyService
 router = APIRouter(prefix="/companies/{company_id}/surveys", tags=["Опросы"])
 
 # === УПРАВЛЕНИЕ ОПРОСАМИ ===
+
+@router.get("/", response_model=list[SurveyResponse])
+async def list_surveys(
+    company_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(check_owner_or_hr)
+):
+    """Список опросников компании"""
+    return await SurveyService.list_surveys(db, company_id)
 
 @router.post("/", response_model=SurveyResponse, status_code=status.HTTP_201_CREATED)
 async def create_survey(
@@ -39,6 +48,15 @@ async def create_survey(
         return survey
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+@router.get("/sessions", response_model=list[SurveySessionResponse])
+async def list_company_sessions(
+    company_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(check_owner_or_hr)
+):
+    """Список всех сессий компании"""
+    return await SurveyService.list_sessions(db, company_id)
 
 @router.get("/{survey_id}", response_model=SurveyResponse)
 async def get_survey(
@@ -89,6 +107,19 @@ async def delete_survey(
 
 # === УПРАВЛЕНИЕ СЕССИЯМИ ===
 
+@router.get("/{survey_id}/sessions", response_model=list[SurveySessionResponse])
+async def list_survey_sessions(
+    company_id: uuid.UUID,
+    survey_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(check_owner_or_hr)
+):
+    """Список сессий опросника"""
+    try:
+        return await SurveyService.list_sessions(db, company_id, survey_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
 @router.post("/{survey_id}/sessions", response_model=SurveySessionResponse, status_code=status.HTTP_201_CREATED)
 async def create_session(
     company_id: uuid.UUID,
@@ -113,7 +144,54 @@ async def create_session(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+@router.put("/sessions/{session_id}", response_model=SurveySessionResponse)
+async def update_session(
+    company_id: uuid.UUID,
+    session_id: uuid.UUID,
+    session_in: SurveySessionUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(check_owner_or_hr)
+):
+    """Обновить сессию опроса, в том числе завершить её."""
+    try:
+        session = await SurveyService.update_session(
+            db=db,
+            company_id=company_id,
+            session_id=session_id,
+            update_data=session_in.model_dump(exclude_unset=True),
+        )
+        return session
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_session(
+    company_id: uuid.UUID,
+    session_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(check_owner_or_hr)
+):
+    """Удалить сессию вместе с назначениями, ответами и результатами."""
+    try:
+        await SurveyService.delete_session(db, company_id, session_id)
+        return None
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
 # === НАЗНАЧЕНИЯ ===
+
+@router.get("/sessions/{session_id}/assignments", response_model=list[SurveyAssignmentResponse])
+async def list_session_assignments(
+    company_id: uuid.UUID,
+    session_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(check_owner_or_hr)
+):
+    """Список назначений сессии"""
+    try:
+        return await SurveyService.list_session_assignments(db, company_id, session_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 @router.post("/sessions/{session_id}/assignments", response_model=SurveyAssignmentResponse, status_code=status.HTTP_201_CREATED)
 async def create_assignment(

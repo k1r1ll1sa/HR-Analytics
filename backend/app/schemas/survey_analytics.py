@@ -34,6 +34,7 @@ class SessionStatisticsResponse(BaseModel):
     completion_rate_percent: float
     category_averages: Dict[str, float]
     results: List[Dict]
+    question_summaries: List[Dict] = []
 
     model_config = ConfigDict(from_attributes=True)
 

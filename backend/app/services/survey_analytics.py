@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import datetime
 from typing import Dict, List
@@ -8,7 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.survey import (
     SurveySession, SurveyAssignment, SurveyAnswer,
-    SurveyQuestion, SurveyResult, SessionStatus, Survey
+    SurveyQuestion, SurveyResult, SessionStatus, Survey, QuestionType
 )
 
 
@@ -74,17 +75,29 @@ class SurveyAnalyticsService:
                 answers = (await db.execute(answers_stmt)).scalars().all()
                 all_answers.extend(answers)
 
-            # Считаем общий средний балл
-            numeric_answers = [a.numeric_value for a in all_answers if a.numeric_value is not None]
+            # Считаем общий средний балл только по шкале
+            numeric_answers = []
+            for answer in all_answers:
+                question = question_map.get(answer.question_id)
+                if (
+                    answer.numeric_value is not None
+                    and question
+                    and question.question_type == QuestionType.slider
+                ):
+                    numeric_answers.append(answer.numeric_value)
             average_score = sum(numeric_answers) / len(numeric_answers) if numeric_answers else None
 
             # Считаем средние по категориям
             category_scores = defaultdict(list)
             for answer in all_answers:
-                if answer.numeric_value is not None:
-                    question = question_map.get(answer.question_id)
-                    if question and question.category:
-                        category_scores[question.category].append(answer.numeric_value)
+                question = question_map.get(answer.question_id)
+                if (
+                    answer.numeric_value is not None
+                    and question
+                    and question.question_type == QuestionType.slider
+                    and question.category
+                ):
+                    category_scores[question.category].append(answer.numeric_value)
 
             # Усредняем по категориям
             category_averages = {
@@ -233,6 +246,10 @@ class SurveyAnalyticsService:
             for category, scores in all_categories.items()
         }
 
+        question_summaries = await SurveyAnalyticsService._session_question_summaries(
+            db, session
+        )
+
         return {
             "session_id": session_id,
             "session_title": session.title,
@@ -251,5 +268,108 @@ class SurveyAnalyticsService:
                     "is_anonymous_safe": r.is_anonymous_safe
                 }
                 for r in results
-            ]
+            ],
+            "question_summaries": question_summaries,
         }
+
+    @staticmethod
+    async def _session_question_summaries(
+            db: AsyncSession,
+            session: SurveySession,
+    ) -> List[Dict]:
+        survey_stmt = (
+            select(Survey)
+            .options(selectinload(Survey.questions))
+            .where(Survey.id == session.survey_id)
+        )
+        survey = (await db.execute(survey_stmt)).scalar_one_or_none()
+        if not survey:
+            return []
+
+        assignments_stmt = select(SurveyAssignment).where(
+            SurveyAssignment.session_id == session.id,
+            SurveyAssignment.status == "completed",
+        )
+        assignments = (await db.execute(assignments_stmt)).scalars().all()
+        assignment_map = {assignment.id: assignment for assignment in assignments}
+
+        answers = []
+        if assignment_map:
+            answers_stmt = select(SurveyAnswer).where(
+                SurveyAnswer.assignment_id.in_(list(assignment_map.keys()))
+            )
+            answers = (await db.execute(answers_stmt)).scalars().all()
+
+        answers_by_question = defaultdict(list)
+        for answer in answers:
+            answers_by_question[answer.question_id].append(answer)
+
+        summaries = []
+        questions = sorted(
+            survey.questions,
+            key=lambda question: question.order_index if question.order_index is not None else 0,
+        )
+        for question in questions:
+            question_answers = answers_by_question.get(question.id, [])
+            options = question.options_json or []
+            option_counts = [0] * len(options)
+            comments = []
+            slider_scores = []
+
+            for answer in question_answers:
+                assignment = assignment_map.get(answer.assignment_id)
+                if question.question_type == QuestionType.slider and answer.numeric_value is not None:
+                    slider_scores.append(answer.numeric_value)
+                elif question.question_type == QuestionType.radio and answer.numeric_value is not None:
+                    index = int(answer.numeric_value)
+                    if 0 <= index < len(option_counts):
+                        option_counts[index] += 1
+                elif question.question_type == QuestionType.checkbox:
+                    selected = []
+                    if answer.text_value:
+                        try:
+                            parsed = json.loads(answer.text_value)
+                            if isinstance(parsed, list):
+                                selected = parsed
+                        except json.JSONDecodeError:
+                            selected = []
+                    for item in selected:
+                        try:
+                            index = int(item)
+                        except (TypeError, ValueError):
+                            continue
+                        if 0 <= index < len(option_counts):
+                            option_counts[index] += 1
+                elif question.question_type == QuestionType.text and answer.text_value:
+                    comments.append({
+                        "target_id": assignment.target_id if assignment else None,
+                        "text": answer.text_value,
+                    })
+
+            answered_count = len(question_answers)
+            summaries.append({
+                "question_id": question.id,
+                "question_text": question.question_text,
+                "question_type": question.question_type.value if question.question_type else None,
+                "category": question.category,
+                "order_index": question.order_index,
+                "answered_count": answered_count,
+                "average_score": (
+                    sum(slider_scores) / len(slider_scores) if slider_scores else None
+                ),
+                "options": [
+                    {
+                        "label": label,
+                        "count": option_counts[index],
+                        "percent": (
+                            round(option_counts[index] / answered_count * 100, 1)
+                            if answered_count
+                            else 0
+                        ),
+                    }
+                    for index, label in enumerate(options)
+                ],
+                "comments": comments,
+            })
+
+        return summaries

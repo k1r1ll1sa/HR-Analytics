@@ -13,26 +13,68 @@ import {
   getProfile,
   type StoredProfile,
 } from '../api/auth'
-import type { SurveyQuestionDto } from '../api/surveys'
+import {
+  completeAssignment,
+  getAssignmentQuestions,
+  listMyAssignments,
+  submitAssignmentAnswer,
+  SurveyApiError,
+  type AssignmentQuestionsDto,
+  type QuestionType,
+} from '../api/surveys'
 import { roleLabels } from '../dashboard/dashboardUtils'
 import { EmployeeSurveyShell } from './EmployeeSurveyShell'
-import {
-  loadSubmissions,
-  loadSurveyDetail,
-  markSurveySubmitted,
-} from './surveyStorage'
 
 interface TakeSurveyPageProps {
-  surveyId: string
+  assignmentId: string
 }
 
+type FillQuestion = AssignmentQuestionsDto['questions'][number]
 type AnswerValue = string | number | number[]
 
-function emptyAnswer(question: SurveyQuestionDto): AnswerValue {
+function emptyAnswer(question: FillQuestion): AnswerValue {
   if (question.question_type === 'slider') return 3
   if (question.question_type === 'radio') return -1
   if (question.question_type === 'checkbox') return []
   return ''
+}
+
+function restoreAnswer(question: FillQuestion): AnswerValue {
+  const existing = question.existing_answer
+
+  if (!existing) {
+    return emptyAnswer(question)
+  }
+
+  if (question.question_type === 'text') {
+    return existing.text_value ?? ''
+  }
+
+  if (question.question_type === 'slider') {
+    const value = existing.numeric_value
+    if (typeof value !== 'number' || Number.isNaN(value)) {
+      return 3
+    }
+
+    return value > 5 ? 1 + (Math.min(value, 100) / 100) * 4 : Math.min(5, Math.max(1, value))
+  }
+
+  if (question.question_type === 'radio') {
+    return typeof existing.numeric_value === 'number' ? existing.numeric_value : -1
+  }
+
+  if (existing.text_value) {
+    try {
+      const parsed = JSON.parse(existing.text_value) as unknown
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item): item is number => typeof item === 'number')
+      }
+    } catch {
+      return []
+    }
+  }
+
+  return []
 }
 
 function ScaleSlider({
@@ -107,18 +149,46 @@ function ScaleSlider({
   )
 }
 
-function questionOptions(question: SurveyQuestionDto) {
+function questionOptions(question: FillQuestion) {
   return Array.isArray(question.options_json) ? question.options_json : []
 }
 
-export default function TakeSurveyPage({ surveyId }: TakeSurveyPageProps) {
+function toAnswerPayload(question: FillQuestion, value: AnswerValue | undefined) {
+  const type: QuestionType = question.question_type
+
+  if (type === 'text') {
+    return {
+      question_id: question.id,
+      text_value: typeof value === 'string' ? value.trim() : '',
+    }
+  }
+
+  if (type === 'slider') {
+    return {
+      question_id: question.id,
+      numeric_value: typeof value === 'number' ? Math.round(value) : 3,
+    }
+  }
+
+  if (type === 'radio') {
+    return {
+      question_id: question.id,
+      numeric_value: typeof value === 'number' ? value : null,
+    }
+  }
+
+  const selected = Array.isArray(value) ? value : []
+  return {
+    question_id: question.id,
+    boolean_value: selected.length > 0,
+    text_value: JSON.stringify(selected),
+  }
+}
+
+export default function TakeSurveyPage({ assignmentId }: TakeSurveyPageProps) {
   const [profile] = useState<StoredProfile | null>(getProfile)
   const companyId = profile?.companyId ?? null
-  const userId = profile?.userId ?? profile?.email ?? 'anonymous'
-  const survey = useMemo(
-    () => loadSurveyDetail(companyId, surveyId),
-    [companyId, surveyId],
-  )
+  const [survey, setSurvey] = useState<AssignmentQuestionsDto | null>(null)
   const questions = useMemo(() => {
     if (!survey) {
       return []
@@ -128,23 +198,88 @@ export default function TakeSurveyPage({ surveyId }: TakeSurveyPageProps) {
       (left, right) => (left.order_index ?? 0) - (right.order_index ?? 0),
     )
   }, [survey])
-  const [answers, setAnswers] = useState<Record<string, AnswerValue>>(() => {
-    const initial: Record<string, AnswerValue> = {}
-    const found = loadSurveyDetail(companyId, surveyId)
-    found?.questions.forEach((question) => {
-      initial[question.id] = emptyAnswer(question)
-    })
-    return initial
-  })
-  const alreadySent = Boolean(loadSubmissions(companyId, userId)[surveyId])
-  const [sent, setSent] = useState(alreadySent)
+  const [answers, setAnswers] = useState<Record<string, AnswerValue>>({})
+  const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
 
   useEffect(() => {
     document.title = survey
-      ? `${survey.title} — HR Analytics`
+      ? `${survey.survey_title} — HR Analytics`
       : 'Опрос — HR Analytics'
   }, [survey])
+
+  useEffect(() => {
+    if (!companyId) {
+      setIsLoading(false)
+      setError('Не удалось определить компанию')
+      return
+    }
+
+    let cancelled = false
+    setIsLoading(true)
+
+    getAssignmentQuestions(companyId, assignmentId)
+      .then((data) => {
+        if (cancelled) {
+          return
+        }
+
+        setSurvey(data)
+        setSent(data.status === 'completed')
+        const next: Record<string, AnswerValue> = {}
+        data.questions.forEach((question) => {
+          next[question.id] = restoreAnswer(question)
+        })
+        setAnswers(next)
+        setError('')
+      })
+      .catch(async (caught) => {
+        if (cancelled) {
+          return
+        }
+
+        try {
+          const mine = await listMyAssignments(companyId)
+          const current = mine.find((item) => item.id === assignmentId)
+
+          if (current?.status === 'completed') {
+            setSent(true)
+            setSurvey({
+              assignment_id: current.id,
+              survey_id: current.survey_id,
+              survey_title: current.survey_title,
+              session_title: current.session_title,
+              target_id: current.target_id,
+              target_name: current.target_name,
+              status: current.status,
+              questions: [],
+            })
+            setError('')
+            return
+          }
+        } catch {
+          // Ниже покажем исходную ошибку загрузки вопросов.
+        }
+
+        setSurvey(null)
+        setError(
+          caught instanceof SurveyApiError
+            ? caught.message
+            : 'Не удалось загрузить опрос',
+        )
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [assignmentId, companyId])
 
   const handleLogout = () => {
     clearAuthToken()
@@ -164,8 +299,13 @@ export default function TakeSurveyPage({ surveyId }: TakeSurveyPageProps) {
     })
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
+    if (!companyId) {
+      setError('Не удалось определить компанию')
+      return
+    }
 
     const missing = questions.find((question) => {
       if (!question.is_required) return false
@@ -191,9 +331,43 @@ export default function TakeSurveyPage({ surveyId }: TakeSurveyPageProps) {
       return
     }
 
-    markSurveySubmitted(companyId, userId, surveyId)
+    setIsSaving(true)
     setError('')
-    setSent(true)
+
+    try {
+      for (const question of questions) {
+        const payload = toAnswerPayload(question, answers[question.id])
+
+        if (
+          !question.is_required &&
+          question.question_type === 'text' &&
+          !payload.text_value
+        ) {
+          continue
+        }
+
+        if (
+          !question.is_required &&
+          question.question_type === 'radio' &&
+          (payload.numeric_value == null || payload.numeric_value < 0)
+        ) {
+          continue
+        }
+
+        await submitAssignmentAnswer(companyId, assignmentId, payload)
+      }
+
+      await completeAssignment(companyId, assignmentId)
+      setSent(true)
+    } catch (caught) {
+      setError(
+        caught instanceof SurveyApiError
+          ? caught.message
+          : 'Не удалось отправить ответы',
+      )
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const filledCount = questions.filter((question) => {
@@ -218,17 +392,20 @@ export default function TakeSurveyPage({ surveyId }: TakeSurveyPageProps) {
     ? Math.round((filledCount / questions.length) * 100)
     : 0
 
+  const title = survey?.survey_title || 'Опрос'
+  const description = survey
+    ? survey.target_name
+      ? `Оцениваете ${survey.target_name}`
+      : survey.survey_description || 'Ответьте на вопросы опроса.'
+    : 'Назначение не найдено в этой компании.'
+
   return (
     <EmployeeSurveyShell
       userName={profile?.fullName || profile?.email || 'Пользователь'}
       companyName={profile?.companyName ?? ''}
       roleLabel={profile ? roleLabels[profile.role] ?? profile.role : 'Сотрудник'}
-      title={survey?.title || 'Опрос'}
-      description={
-        survey
-          ? survey.description || 'Ответы сохраняются в контексте вашей компании.'
-          : 'Опросник не найден в этой компании.'
-      }
+      title={title}
+      description={description}
       active="take"
       onLogout={handleLogout}
     >
@@ -247,11 +424,14 @@ export default function TakeSurveyPage({ surveyId }: TakeSurveyPageProps) {
         </a>
       </div>
 
-      {!survey ? (
+      {isLoading ? <p className="survey-hint">Загрузка опроса…</p> : null}
+      {error ? <p className="survey-error">{error}</p> : null}
+
+      {!isLoading && !survey && !sent ? (
         <p className="survey-error">
-          Опросник не найден. Его должен создать владелец или HR этой компании.
+          Назначение не найдено. Пройти можно только назначенный опрос.
         </p>
-      ) : questions.length === 0 ? (
+      ) : !isLoading && survey && questions.length === 0 && !sent ? (
         <p className="survey-error">
           В опроснике пока нет вопросов. Откройте его в конструкторе, чтобы
           подтянуть состав.
@@ -259,15 +439,15 @@ export default function TakeSurveyPage({ surveyId }: TakeSurveyPageProps) {
       ) : sent ? (
         <div className="survey-empty">
           <strong>Ответы отправлены</strong>
-          <p>Спасибо. Оценка «{survey.title}» сохранена для вашей компании.</p>
+          <p>
+            Спасибо. Оценка «{title}» сохранена для вашей компании.
+          </p>
           <a className="dashboard-btn" href="/my-surveys">
             К моим опросам
           </a>
         </div>
-      ) : (
+      ) : survey && questions.length > 0 ? (
         <form className="survey-editor" onSubmit={handleSubmit}>
-          {error && <p className="survey-error">{error}</p>}
-
           <div className="survey-take-progress">
             <div className="survey-take-bar" aria-hidden="true">
               <span style={{ width: `${progress}%` }} />
@@ -368,12 +548,12 @@ export default function TakeSurveyPage({ surveyId }: TakeSurveyPageProps) {
           </div>
 
           <div className="survey-editor-actions">
-            <button className="dashboard-btn" type="submit">
-              Отправить ответы
+            <button className="dashboard-btn" type="submit" disabled={isSaving}>
+              {isSaving ? 'Отправка…' : 'Отправить ответы'}
             </button>
           </div>
         </form>
-      )}
+      ) : null}
     </EmployeeSurveyShell>
   )
 }

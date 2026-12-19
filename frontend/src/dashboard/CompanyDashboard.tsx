@@ -38,6 +38,7 @@ import {
 } from './dashboardUtils'
 import { CoursesPanel } from './CoursesPanel'
 import { StructurePanel } from './StructurePanel'
+import { SurveysLaunchPanel } from './SurveysLaunchPanel'
 import '../surveys/Surveys.css'
 
 const initialCourseCatalog: CourseRow[] = [
@@ -71,9 +72,13 @@ const initialAssignments: AssignmentRow[] = [
 ]
 
 function tabFromUrl(): Tab {
-  return new URLSearchParams(window.location.search).get('tab') === 'courses'
-    ? 'courses'
-    : 'structure'
+  const tab = new URLSearchParams(window.location.search).get('tab')
+
+  if (tab === 'courses' || tab === 'surveys') {
+    return tab
+  }
+
+  return 'structure'
 }
 
 export default function CompanyDashboard() {
@@ -399,10 +404,13 @@ export default function CompanyDashboard() {
       <div className="dashboard-layout">
         <div className="dashboard-intro">
           <h1>Панель управления компанией</h1>
-          <p>Редактируйте оргструктуру и назначайте обучение сотрудникам.</p>
+          <p>
+            Редактируйте оргструктуру, запускайте опросы и назначайте обучение
+            сотрудникам.
+          </p>
         </div>
 
-        {loadError && (
+        {tab !== 'surveys' && loadError && (
         <div className="dashboard-error" role="alert">
             {loadError}
           <button
@@ -415,13 +423,14 @@ export default function CompanyDashboard() {
         </div>
       )}
 
-{isLoadingDepartments && (
+{tab !== 'surveys' && isLoadingDepartments && (
   <div className="dashboard-loading">Загрузка структуры...</div>
 )}
 
-{!isLoadingDepartments && !loadError && (
+{(tab === 'surveys' || (!isLoadingDepartments && !loadError)) && (
   <>
 
+        {tab !== 'surveys' ? (
         <div className="dashboard-stats">
           <div className="dashboard-stat">
             <span>Отделов</span>
@@ -438,11 +447,22 @@ export default function CompanyDashboard() {
             </strong>
           </div>
         </div>
+        ) : null}
 
-        <DashboardNav active={tab === 'courses' ? 'courses' : 'structure'} />
+        <DashboardNav
+          active={
+            tab === 'courses'
+              ? 'courses'
+              : tab === 'surveys'
+                ? 'launch'
+                : 'structure'
+          }
+        />
 
         <section className="dashboard-panel" aria-labelledby="panel-title">
-          {tab === 'structure' ? (
+          {tab === 'surveys' ? (
+            <SurveysLaunchPanel companyId={companyId} />
+          ) : tab === 'structure' ? (
             <StructurePanel
               departments={departments}
               companyName={companyName || 'Компания'}

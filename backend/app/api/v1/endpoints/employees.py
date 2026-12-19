@@ -5,14 +5,45 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.security import get_current_user, check_owner_or_hr
 from app.models.user import User
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from app.models.company import Employee
 from app.schemas.employee import (
     RoleUpdateRequest,
     DepartmentAssignmentRequest,
-    EmployeeActionResponse
+    EmployeeActionResponse,
+    EmployeeListItem,
 )
 from app.services.employee import EmployeeManagementService
 
 router = APIRouter(prefix="/companies/{company_id}/employees", tags=["Управление сотрудниками"])
+
+
+@router.get("/", response_model=list[EmployeeListItem])
+async def list_employees(
+    company_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(check_owner_or_hr),
+):
+    """Список сотрудников компании для назначений опросов"""
+    result = await db.execute(
+        select(Employee)
+        .options(selectinload(Employee.user), selectinload(Employee.departments))
+        .where(Employee.company_id == company_id, Employee.is_active == True)
+        .order_by(Employee.created_at)
+    )
+    employees = result.scalars().all()
+    return [
+        EmployeeListItem(
+            employee_id=employee.id,
+            full_name=employee.user.full_name if employee.user else None,
+            email=employee.user.email if employee.user else "",
+            department_ids=[department.id for department in employee.departments],
+            department_names=[department.name for department in employee.departments],
+        )
+        for employee in employees
+    ]
 
 
 @router.put("/{target_user_id}/role", response_model=EmployeeActionResponse)

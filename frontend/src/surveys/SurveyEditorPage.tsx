@@ -18,7 +18,6 @@ import {
 } from '../api/surveys'
 import { createId, roleLabels } from '../dashboard/dashboardUtils'
 import { SurveyShell } from './SurveyShell'
-import { persistCompanySurvey } from './surveyStorage'
 import {
   needsOptions,
   questionTypeLabel,
@@ -34,15 +33,17 @@ interface QuestionDraft {
   key: string
   question_text: string
   question_type: QuestionType
+  category: SurveyCategory | ''
   is_required: boolean
   options: string[]
 }
 
-function emptyQuestion(): QuestionDraft {
+function emptyQuestion(category: SurveyCategory | '' = ''): QuestionDraft {
   return {
     key: createId(),
     question_text: '',
     question_type: 'slider',
+    category,
     is_required: true,
     options: ['', ''],
   }
@@ -91,7 +92,6 @@ export default function SurveyEditorPage({ surveyId }: SurveyEditorPageProps) {
         setDescription(result.description ?? '')
         setCategory((result.category as SurveyCategory) || '')
         setIsActive(result.is_active)
-        persistCompanySurvey(companyId, result)
       })
       .catch((caught) => {
         if (!cancelled) {
@@ -180,6 +180,7 @@ export default function SurveyEditorPage({ surveyId }: SurveyEditorPageProps) {
         question_type: question.question_type,
         order_index: index,
         is_required: question.is_required,
+        category: question.category || category || null,
         ...(options_json ? { options_json } : {}),
       })
     }
@@ -199,8 +200,6 @@ export default function SurveyEditorPage({ surveyId }: SurveyEditorPageProps) {
         category: category || null,
         questions: payloadQuestions,
       })
-
-      persistCompanySurvey(companyId, created)
 
       window.location.replace(`/surveys/${created.id}`)
     } catch (caught) {
@@ -240,7 +239,6 @@ export default function SurveyEditorPage({ surveyId }: SurveyEditorPageProps) {
       })
 
       setSurvey(updated)
-      persistCompanySurvey(companyId, updated)
     } catch (caught) {
       setError(
         caught instanceof SurveyApiError
@@ -314,9 +312,17 @@ export default function SurveyEditorPage({ surveyId }: SurveyEditorPageProps) {
                 <select
                   id="survey_category"
                   value={category}
-                  onChange={(event) =>
-                    setCategory(event.target.value as SurveyCategory | '')
-                  }
+                  onChange={(event) => {
+                    const next = event.target.value as SurveyCategory | ''
+                    setCategory(next)
+                    setQuestions((current) =>
+                      current.map((question) =>
+                        question.category === category || question.category === ''
+                          ? { ...question, category: next }
+                          : question,
+                      ),
+                    )
+                  }}
                 >
                   <option value="">Без категории</option>
                   {surveyCategories.map((item) => (
@@ -365,7 +371,7 @@ export default function SurveyEditorPage({ surveyId }: SurveyEditorPageProps) {
                   className="dashboard-btn dashboard-btn--ghost"
                   type="button"
                   onClick={() =>
-                    setQuestions((current) => [...current, emptyQuestion()])
+                    setQuestions((current) => [...current, emptyQuestion(category)])
                   }
                 >
                   <Plus size={16} />
@@ -411,6 +417,28 @@ export default function SurveyEditorPage({ surveyId }: SurveyEditorPageProps) {
                           })
                         }
                       />
+                    </div>
+
+                    <div className="dashboard-field">
+                      <label htmlFor={`question_category_${question.key}`}>
+                        Категория
+                      </label>
+                      <select
+                        id={`question_category_${question.key}`}
+                        value={question.category}
+                        onChange={(event) =>
+                          updateQuestion(question.key, {
+                            category: event.target.value as SurveyCategory | '',
+                          })
+                        }
+                      >
+                        <option value="">Без категории</option>
+                        {surveyCategories.map((item) => (
+                          <option key={item.value} value={item.value}>
+                            {item.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     <div className="dashboard-form-row survey-question-meta">
@@ -519,6 +547,13 @@ export default function SurveyEditorPage({ surveyId }: SurveyEditorPageProps) {
                     <div className="survey-question-index">
                       <span>{index + 1}</span>
                       {questionTypeLabel(question.question_type)}
+                      {question.category
+                        ? ` · ${
+                            surveyCategories.find(
+                              (item) => item.value === question.category,
+                            )?.label ?? question.category
+                          }`
+                        : ''}
                       {question.is_required ? '' : ' · необязательный'}
                     </div>
                     <p>{question.question_text}</p>

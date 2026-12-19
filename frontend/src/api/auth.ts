@@ -314,6 +314,7 @@ export const AUTH_PROFILES_KEY = 'hr_profiles'
 
 export interface StoredProfile {
   userId: string
+  employeeId?: string
   email: string
   fullName: string
   role: string
@@ -354,6 +355,8 @@ function toStoredProfile(value: unknown): StoredProfile | null {
 
   return {
     userId: typeof record.userId === 'string' ? record.userId : '',
+    employeeId:
+      typeof record.employeeId === 'string' ? record.employeeId : undefined,
     email,
     fullName: typeof record.fullName === 'string' ? record.fullName : '',
     role: typeof record.role === 'string' ? record.role : '',
@@ -431,6 +434,10 @@ export function persistCurrentProfile(profile: StoredProfile) {
   const remember = Boolean(localStorage.getItem(AUTH_PROFILE_KEY))
   saveProfile(profile, remember)
   rememberProfile(profile)
+}
+
+export function listKnownProfiles() {
+  return readKnownProfiles()
 }
 
 export function rememberProfile(profile: StoredProfile) {

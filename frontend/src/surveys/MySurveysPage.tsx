@@ -6,51 +6,86 @@ import {
   getProfile,
   type StoredProfile,
 } from '../api/auth'
+import {
+  listMyAssignments,
+  SurveyApiError,
+  type MyAssignmentDto,
+} from '../api/surveys'
 import { roleLabels } from '../dashboard/dashboardUtils'
 import { EmployeeSurveyShell } from './EmployeeSurveyShell'
-import {
-  loadSubmissions,
-  loadSurveys,
-  type SurveyListItem,
-} from './surveyStorage'
-import { categoryLabel, formatSurveyDate } from './surveyUtils'
+import { formatResultPeriod } from '../dashboard/LastSurveyResult'
+
+function questionsLabel(count: number) {
+  if (count === 1) {
+    return '1 вопрос'
+  }
+
+  if (count > 1 && count < 5) {
+    return `${count} вопроса`
+  }
+
+  return `${count} вопросов`
+}
+
+function canTakeAssignment(item: MyAssignmentDto) {
+  return item.status !== 'completed' && item.session_status === 'active'
+}
 
 export default function MySurveysPage() {
   const [profile] = useState<StoredProfile | null>(getProfile)
   const companyId = profile?.companyId ?? null
-  const userId = profile?.userId ?? profile?.email ?? 'anonymous'
-  const [surveys, setSurveys] = useState<SurveyListItem[]>(() =>
-    loadSurveys(companyId).filter((item) => item.is_active),
-  )
-  const [submissions, setSubmissions] = useState(() =>
-    loadSubmissions(companyId, userId),
-  )
+  const [assignments, setAssignments] = useState<MyAssignmentDto[]>([])
+  const [error, setError] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     document.title = 'Мои опросы — HR Analytics'
   }, [])
 
   useEffect(() => {
-    const refresh = () => {
-      setSurveys(loadSurveys(companyId).filter((item) => item.is_active))
-      setSubmissions(loadSubmissions(companyId, userId))
+    if (!companyId) {
+      setIsLoading(false)
+      setError('Не удалось определить компанию')
+      return
     }
 
-    window.addEventListener('storage', refresh)
-    window.addEventListener('focus', refresh)
+    let cancelled = false
+    setIsLoading(true)
+
+    listMyAssignments(companyId)
+      .then((items) => {
+        if (!cancelled) {
+          setAssignments(items)
+          setError('')
+        }
+      })
+      .catch((caught) => {
+        if (!cancelled) {
+          setAssignments([])
+          setError(
+            caught instanceof SurveyApiError
+              ? caught.message
+              : 'Не удалось загрузить назначения',
+          )
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false)
+        }
+      })
 
     return () => {
-      window.removeEventListener('storage', refresh)
-      window.removeEventListener('focus', refresh)
+      cancelled = true
     }
-  }, [companyId, userId])
+  }, [companyId])
 
   const handleLogout = () => {
     clearAuthToken()
     clearProfile()
   }
 
-  const pendingCount = surveys.filter((item) => !submissions[item.id]).length
+  const pendingCount = assignments.filter(canTakeAssignment).length
 
   return (
     <EmployeeSurveyShell
@@ -58,13 +93,13 @@ export default function MySurveysPage() {
       companyName={profile?.companyName ?? ''}
       roleLabel={profile ? roleLabels[profile.role] ?? profile.role : 'Сотрудник'}
       title="Мои опросы"
-      description="Активные опросники вашей компании."
+      description="Назначенные опросы 360° из базы компании."
       active="list"
       onLogout={handleLogout}
     >
       <div className="survey-toolbar">
         <div>
-          <h2>Опросники компании</h2>
+          <h2>Назначенные опросы</h2>
           <p>
             {!companyId
               ? 'Не удалось определить компанию'
@@ -76,59 +111,55 @@ export default function MySurveysPage() {
                         ? 'опроса ждут'
                         : 'опросов ждут'
                   } ответа`
-                : surveys.length > 0
-                  ? 'Все активные опросники пройдены'
-                  : 'Сейчас нет опросов к прохождению'}
+                : assignments.length > 0
+                  ? 'Все доступные опросы пройдены'
+                  : 'Сейчас нет назначенных опросов'}
           </p>
         </div>
       </div>
 
-      {surveys.length === 0 ? (
+      {error ? <p className="survey-error">{error}</p> : null}
+      {isLoading ? <p className="survey-hint">Загрузка опросов…</p> : null}
+
+      {!isLoading && assignments.length === 0 ? (
         <div className="survey-empty">
           <div className="survey-empty-icon" aria-hidden="true">
             <ClipboardList size={24} />
           </div>
-          <strong>Пока нет опросников</strong>
+          <strong>Пока нет назначений</strong>
           <p>
-            Когда владелец или HR создаст опросник в этой компании, он появится
-            здесь.
+            Когда владелец или HR назначит вам опрос, он появится здесь.
           </p>
         </div>
       ) : (
         <div className="survey-grid">
-          {surveys.map((item) => {
-            const submitted = Boolean(submissions[item.id])
+          {assignments.map((item) => {
+            const submitted = item.status === 'completed'
+            const available = canTakeAssignment(item)
 
             return (
-              <article className="survey-card" key={item.id}>
+              <article className="survey-card survey-card--employee" key={item.id}>
                 <div className="survey-card-top">
                   <div>
-                    <h3 className="survey-card-title">{item.title}</h3>
-                    {item.description ? (
-                      <p className="survey-card-copy">{item.description}</p>
+                    <h3 className="survey-card-title">{item.survey_title}</h3>
+                    {item.target_name ? (
+                      <p className="survey-card-copy">
+                        Оцениваете {item.target_name}
+                      </p>
                     ) : null}
+                    <div className="survey-card-meta">
+                      {typeof item.question_count === 'number' ? (
+                        <span className="survey-chip">
+                          {questionsLabel(item.question_count)}
+                        </span>
+                      ) : null}
+                      {item.end_date || item.start_date ? (
+                        <span className="survey-chip">
+                          {formatResultPeriod(item.start_date, item.end_date)}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                  <span
-                    className={`survey-status ${submitted ? 'is-off' : 'is-on'}`}
-                  >
-                    {submitted ? 'Сдано' : 'К прохождению'}
-                  </span>
-                </div>
-                <div className="survey-card-meta">
-                  <span className="survey-chip">
-                    {categoryLabel(item.category)}
-                  </span>
-                  <span className="survey-chip">
-                    {item.questionCount}{' '}
-                    {item.questionCount === 1
-                      ? 'вопрос'
-                      : item.questionCount < 5
-                        ? 'вопроса'
-                        : 'вопросов'}
-                  </span>
-                  <span className="survey-chip">
-                    {formatSurveyDate(item.created_at)}
-                  </span>
                 </div>
                 <div className="survey-card-actions">
                   {submitted ? (
@@ -139,11 +170,11 @@ export default function MySurveysPage() {
                     >
                       Ответы отправлены
                     </button>
-                  ) : (
+                  ) : available ? (
                     <a className="dashboard-btn" href={`/my-surveys/${item.id}`}>
                       Пройти
                     </a>
-                  )}
+                  ) : null}
                 </div>
               </article>
             )

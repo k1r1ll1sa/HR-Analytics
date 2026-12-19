@@ -1,9 +1,11 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from app.models.survey import Survey, SurveyQuestion, SurveySession, SurveyAssignment, SurveyAnswer
+from app.models.survey import (
+    Survey, SurveyQuestion, SurveySession, SurveyAssignment, SurveyAnswer, SurveyResult,
+)
 from app.models.company import Employee, EmployeeDepartment
 
 
@@ -26,6 +28,7 @@ class SurveyService:
                                       question_type=q_data.get('question_type', 'slider'),
                                       order_index=q_data.get('order_index', idx),
                                       is_required=q_data.get('is_required', True),
+                                      category=q_data.get('category') or category,
                                       options_json=q_data.get('options_json'))
             db.add(question)
 
@@ -42,6 +45,50 @@ class SurveyService:
                                   .where(Survey.id == survey_id, Survey.company_id == company_id))
         survey = result.scalar_one_or_none()
         return survey
+
+    @staticmethod
+    async def list_surveys(db: AsyncSession, company_id: uuid.UUID):
+        result = await db.execute(
+            select(Survey)
+            .options(selectinload(Survey.questions))
+            .where(Survey.company_id == company_id)
+            .order_by(Survey.created_at.desc())
+        )
+        return result.scalars().all()
+
+    @staticmethod
+    async def list_sessions(
+            db: AsyncSession,
+            company_id: uuid.UUID,
+            survey_id: uuid.UUID | None = None,
+    ):
+        stmt = select(SurveySession).where(SurveySession.company_id == company_id)
+        if survey_id:
+            survey = await db.get(Survey, survey_id)
+            if not survey or survey.company_id != company_id:
+                raise ValueError("Опрос не найден или не принадлежит этой компании")
+            stmt = stmt.where(SurveySession.survey_id == survey_id)
+        result = await db.execute(stmt.order_by(SurveySession.created_at.desc()))
+        return result.scalars().all()
+
+    @staticmethod
+    async def get_session(db: AsyncSession, company_id: uuid.UUID, session_id: uuid.UUID):
+        session = await db.get(SurveySession, session_id)
+        if not session or session.company_id != company_id:
+            raise ValueError("Сессия не найдена")
+        return session
+
+    @staticmethod
+    async def list_session_assignments(
+            db: AsyncSession,
+            company_id: uuid.UUID,
+            session_id: uuid.UUID,
+    ):
+        session = await SurveyService.get_session(db, company_id, session_id)
+        result = await db.execute(
+            select(SurveyAssignment).where(SurveyAssignment.session_id == session.id)
+        )
+        return result.scalars().all()
 
     @staticmethod
     async def update_survey(db: AsyncSession, survey_id: uuid.UUID, company_id: uuid.UUID, update_data: dict):
@@ -95,6 +142,53 @@ class SurveyService:
         await db.commit()
         await db.refresh(session)
         return session
+
+    @staticmethod
+    async def update_session(
+            db: AsyncSession,
+            company_id: uuid.UUID,
+            session_id: uuid.UUID,
+            update_data: dict,
+    ):
+        session = await db.get(SurveySession, session_id)
+        if not session or session.company_id != company_id:
+            raise ValueError("Сессия не найдена")
+
+        if update_data.get("status") is not None:
+            session.status = update_data["status"]
+
+        await db.commit()
+        await db.refresh(session)
+        return session
+
+    @staticmethod
+    async def delete_session(
+            db: AsyncSession,
+            company_id: uuid.UUID,
+            session_id: uuid.UUID,
+    ):
+        session = await db.get(SurveySession, session_id)
+        if not session or session.company_id != company_id:
+            raise ValueError("Сессия не найдена")
+
+        assignment_ids = (
+            await db.execute(
+                select(SurveyAssignment.id).where(SurveyAssignment.session_id == session_id)
+            )
+        ).scalars().all()
+
+        if assignment_ids:
+            await db.execute(
+                delete(SurveyAnswer).where(SurveyAnswer.assignment_id.in_(assignment_ids))
+            )
+            await db.execute(
+                delete(SurveyAssignment).where(SurveyAssignment.session_id == session_id)
+            )
+
+        await db.execute(delete(SurveyResult).where(SurveyResult.session_id == session_id))
+        await db.delete(session)
+        await db.commit()
+        return True
 
     @staticmethod
     async def create_assignment(

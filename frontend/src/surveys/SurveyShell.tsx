@@ -10,7 +10,7 @@ interface SurveyShellProps {
   roleLabel: string
   title: string
   description?: string
-  active: 'list' | 'editor'
+  active: 'list' | 'editor' | 'results'
   onLogout: () => void
   children: ReactNode
 }
@@ -21,6 +21,7 @@ export function SurveyShell({
   roleLabel,
   title,
   description,
+  active,
   onLogout,
   children,
 }: SurveyShellProps) {
@@ -39,7 +40,7 @@ export function SurveyShell({
           {description ? <p>{description}</p> : null}
         </div>
 
-        <DashboardNav active="surveys" />
+        <DashboardNav active={active === 'results' ? 'results' : 'surveys'} />
 
         <section className="dashboard-panel">{children}</section>
       </div>

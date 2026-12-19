@@ -42,6 +42,7 @@ class SurveyQuestionResponse(BaseModel):
     question_type: QuestionType
     order_index: Optional[int] = None
     is_required: bool
+    category: Optional[str] = None
     options_json: Optional[list] = None
 
     class Config:
@@ -99,6 +100,10 @@ class SurveySessionCreate(BaseModel):
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
     status: SessionStatus = SessionStatus.draft
+
+
+class SurveySessionUpdate(BaseModel):
+    status: Optional[SessionStatus] = None
 
 
 class SurveySessionResponse(BaseModel):
